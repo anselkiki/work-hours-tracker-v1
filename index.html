@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Work Hours Tracker</title>
+<meta name="description" content="Track working hours and calculate weekly salary. Works offline.">
+<meta name="theme-color" content="#0f1420">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<script>
+  // Apply theme/lang before first paint to avoid a flash.
+  try {
+    var s = JSON.parse(localStorage.getItem('wht.v1') || '{}').settings || {};
+    var dark = s.theme === 'dark' || (s.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (s.lang === 'ar') { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div class="app boot">
+
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" width="40" height="40">
+      <div>
+        <h1 data-i18n="appName">Work Hours</h1>
+        <p class="muted" id="subtitle"></p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn ghost" id="installBtn" hidden></button>
+      <button class="icon-btn" id="langBtn" title="Language" aria-label="Language">EN</button>
+      <button class="icon-btn" id="themeBtn" aria-label="Theme"></button>
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings"></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Work timer -->
+    <section class="panel timer" id="timerPanel" aria-label="Work timer"></section>
+
+    <!-- Week navigation -->
+    <section class="weeknav" aria-label="Week">
+      <button class="icon-btn" id="prevWeek" aria-label="Previous week"></button>
+      <div class="weeklabel">
+        <strong id="weekRange"></strong>
+        <span class="chip" id="weekChip"></span>
+      </div>
+      <button class="icon-btn" id="nextWeek" aria-label="Next week"></button>
+      <button class="btn ghost" id="todayBtn" data-i18n="thisWeek">This week</button>
+    </section>
+
+    <!-- Hero cards -->
+    <section class="cards" id="cards"></section>
+
+    <!-- Month + chart -->
+    <section class="grid2">
+      <div class="panel" id="monthPanel"></div>
+      <div class="panel" id="chartPanel"></div>
+    </section>
+
+    <!-- Entry -->
+    <section class="panel" id="entryPanel">
+      <div class="panel-head">
+        <h2 data-i18n="addPeriods">Add work periods</h2>
+        <button class="btn ghost" id="manualBtn" data-i18n="addManual">+ Add manually</button>
+      </div>
+      <textarea id="bulk" rows="6" spellcheck="false" data-i18n-ph="bulkPh"></textarea>
+      <div class="entry-opts">
+        <label><span data-i18n="startDate">First line's date</span>
+          <input type="date" id="baseDate"></label>
+        <label><span data-i18n="datingMode">Dates</span>
+          <select id="modeSel">
+            <option value="consecutive" data-i18n="modeConsec">One line per day (consecutive)</option>
+            <option value="same" data-i18n="modeSame">All on the same day</option>
+          </select></label>
+        <div class="entry-actions">
+          <button class="btn ghost" id="clearBulk" data-i18n="clear">Clear</button>
+          <button class="btn primary" id="addBulk" disabled></button>
+        </div>
+      </div>
+      <p class="hint muted" data-i18n="bulkHint"></p>
+      <ul class="preview" id="preview"></ul>
+    </section>
+
+    <!-- History -->
+    <section class="panel" id="historyPanel">
+      <div class="panel-head">
+        <h2 data-i18n="history">Weekly history</h2>
+        <div class="row-gap">
+          <button class="btn ghost" id="exportWeek" data-i18n="exportWeek">Export week (CSV)</button>
+          <button class="btn ghost" id="exportAll" data-i18n="exportAll">Export all</button>
+        </div>
+      </div>
+      <div class="table" id="table"></div>
+    </section>
+  </main>
+
+  <footer class="foot muted" data-i18n="footer"></footer>
+</div>
+
+<!-- Add/Edit dialog -->
+<dialog id="editDlg">
+  <form method="dialog" id="editForm" autocomplete="off">
+    <h3 id="editTitle"></h3>
+    <div class="form-grid">
+      <label><span data-i18n="date">Date</span><input type="date" id="fDate" required></label>
+      <label><span data-i18n="breakMin">Break (min)</span><input type="number" id="fBreak" min="0" max="600" step="1"></label>
+      <label><span data-i18n="start">Start</span><input type="time" id="fStart" required></label>
+      <label><span data-i18n="end">End</span><input type="time" id="fEnd" required></label>
+      <label class="span2"><span data-i18n="rate">Hourly rate</span><input type="number" id="fRate" min="0" step="0.01" required></label>
+    </div>
+    <p class="calc" id="fCalc"></p>
+    <p class="error" id="fErr" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn danger" id="fDelete" hidden data-i18n="delete">Delete</button>
+      <span class="grow"></span>
+      <button type="button" class="btn ghost" id="fCancel" data-i18n="cancel">Cancel</button>
+      <button type="submit" class="btn primary" data-i18n="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Settings dialog -->
+<dialog id="setDlg">
+  <form method="dialog" id="setForm" autocomplete="off">
+    <h3 data-i18n="settings">Settings</h3>
+    <div class="form-grid">
+      <label><span data-i18n="rate">Hourly rate</span><input type="number" id="sRate" min="0" step="0.01" required></label>
+      <label><span data-i18n="currency">Currency</span><input type="text" id="sCur" maxlength="8" required></label>
+      <label class="span2 check"><input type="checkbox" id="sApply"><span data-i18n="applyAll">Also apply the new rate / break to all existing records</span></label>
+      <label><span data-i18n="weekStart">Week starts on</span><select id="sWeek"></select></label>
+      <label><span data-i18n="breakDefault">Default break (min)</span><input type="number" id="sBreak" min="0" max="600" step="1"></label>
+      <label><span data-i18n="language">Language</span>
+        <select id="sLang"><option value="en">English</option><option value="ar">العربية</option></select></label>
+      <label><span data-i18n="theme">Theme</span>
+        <select id="sTheme"><option value="auto" data-i18n="themeAuto">Auto</option><option value="light" data-i18n="themeLight">Light</option><option value="dark" data-i18n="themeDark">Dark</option></select></label>
+      <label><span data-i18n="timeFmt">Time format</span>
+        <select id="sFmt"><option value="12">12-hour (AM/PM)</option><option value="24">24-hour</option></select></label>
+      <fieldset class="span2"><legend data-i18n="daysOff">Days off (skipped when auto-dating pasted lines)</legend>
+        <div class="days" id="sDaysOff"></div></fieldset>
+    </div>
+    <hr>
+    <h4 data-i18n="backup">Backup</h4>
+    <div class="row-gap">
+      <button type="button" class="btn ghost" id="bkExport" data-i18n="bkExport">Download backup</button>
+      <button type="button" class="btn ghost" id="bkImport" data-i18n="bkImport">Restore backup</button>
+      <button type="button" class="btn danger ghost" id="bkWipe" data-i18n="bkWipe">Delete all data</button>
+      <input type="file" id="bkFile" accept="application/json,.json" hidden>
+    </div>
+    <p class="hint muted" data-i18n="bkHint"></p>
+    <div class="dlg-actions">
+      <span class="grow"></span>
+      <button type="button" class="btn ghost" id="sCancel" data-i18n="cancel">Cancel</button>
+      <button type="submit" class="btn primary" data-i18n="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden>
+  <span id="toastMsg"></span><button class="link" id="toastAct" hidden></button>
+</div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
