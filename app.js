@@ -113,7 +113,7 @@
   };
 
   /* ---------------- state ---------------- */
-  var DEFAULTS = { rate: 30, currency: 'EGP', weekStart: 6, breakMin: 0, lang: 'en', theme: 'auto', use24: false, daysOff: [] };
+  var DEFAULTS = { rate: 0, currency: 'EGP', weekStart: 6, breakMin: 0, lang: 'en', theme: 'auto', use24: false, daysOff: [] };
   var state = load();
   var ui = {
     weekAnchor: C.todayYmd(),         // any date inside the viewed week
